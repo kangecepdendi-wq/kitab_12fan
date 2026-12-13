@@ -280,19 +280,17 @@ ATURAN WAJIB FORMAT OUTPUT & KEABSAHAN SUMBER:
 
       const connectionModes = [];
       if (cleanCustomKey) {
-        connectionModes.push({ type: 'direct', apiKey: cleanCustomKey, model: 'gemini-3-flash-preview', search: useWebSearch });
-        connectionModes.push({ type: 'direct', apiKey: cleanCustomKey, model: 'gemini-2.5-flash', search: useWebSearch });
         connectionModes.push({ type: 'direct', apiKey: cleanCustomKey, model: 'gemini-2.5-flash', search: false });
+        connectionModes.push({ type: 'direct', apiKey: cleanCustomKey, model: 'gemini-3-flash-preview', search: false });
         connectionModes.push({ type: 'direct', apiKey: cleanCustomKey, model: 'gemini-2.5-flash-lite', search: false });
       } else if (isProxyConfigured) {
-        connectionModes.push({ type: 'proxy', url: activeProxy, model: 'gemini-3-flash-preview', search: useWebSearch });
-        connectionModes.push({ type: 'proxy', url: activeProxy, model: 'gemini-2.5-flash', search: useWebSearch });
         connectionModes.push({ type: 'proxy', url: activeProxy, model: 'gemini-2.5-flash', search: false });
+        connectionModes.push({ type: 'proxy', url: activeProxy, model: 'gemini-3-flash-preview', search: false });
       } else {
-        connectionModes.push({ type: 'direct', apiKey: '', model: 'gemini-3-flash-preview', search: useWebSearch });
+        connectionModes.push({ type: 'direct', apiKey: '', model: 'gemini-3-flash-preview', search: false });
         connectionModes.push({ type: 'direct', apiKey: '', model: 'gemini-2.5-flash', search: false });
         if (systemFallbackKey) {
-          connectionModes.push({ type: 'direct', apiKey: systemFallbackKey, model: 'gemini-2.5-flash', search: useWebSearch });
+          connectionModes.push({ type: 'direct', apiKey: systemFallbackKey, model: 'gemini-2.5-flash', search: false });
         }
       }
 
@@ -310,8 +308,7 @@ ATURAN WAJIB FORMAT OUTPUT & KEABSAHAN SUMBER:
               generationConfig: {
                 temperature: 0.2,
                 maxOutputTokens: 8192
-              },
-              ...(mode.search ? { tools: [{ google_search: {} }] } : {})
+              }
             };
 
             let response;
@@ -347,24 +344,7 @@ ATURAN WAJIB FORMAT OUTPUT & KEABSAHAN SUMBER:
               throw new Error('Respons dari AI kosong.');
             }
 
-            const rawChunks = candidate?.groundingMetadata?.groundingChunks || [];
-            const blockedDomains = ['blogspot.com', 'scribd.com', 'wordpress.com', 'wattpad.com', 'slideshare.net', 'academia.edu'];
-            const filteredChunks = rawChunks.filter(c => {
-              const uri = (c.web?.uri || '').toLowerCase();
-              return uri && !blockedDomains.some(domain => uri.includes(domain));
-            });
-            // Prioritaskan sumber resmi shamela.ws & waqfeya.net di urutan teratas
-            filteredChunks.sort((a, b) => {
-              const uA = (a.web?.uri || '').toLowerCase();
-              const uB = (b.web?.uri || '').toLowerCase();
-              const scoreA = uA.includes('shamela.ws') ? 2 : uA.includes('waqfeya.net') ? 1 : 0;
-              const scoreB = uB.includes('shamela.ws') ? 2 : uB.includes('waqfeya.net') ? 1 : 0;
-              return scoreB - scoreA;
-            });
-            const sources = filteredChunks
-              .map(c => ({ title: c.web.title || 'Maktabah Syamilah (shamela.ws)', uri: c.web.uri }));
-
-            return { text, sources };
+            return { text, sources: [] };
           } catch (err) {
             if (err.name === 'AbortError' || abortSignal?.aborted) {
               throw new Error('Proses bedah kitab dibatalkan.');
