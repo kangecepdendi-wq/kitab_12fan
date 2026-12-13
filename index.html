@@ -280,20 +280,26 @@ ATURAN WAJIB FORMAT OUTPUT & KEABSAHAN SUMBER:
 
       const connectionModes = [];
       if (cleanCustomKey) {
-        connectionModes.push({ type: 'direct', apiKey: cleanCustomKey, model: 'gemini-3-flash-preview' });
+        connectionModes.push({ type: 'direct', apiKey: cleanCustomKey, model: 'gemini-3-flash-preview', search: useWebSearch });
+        connectionModes.push({ type: 'direct', apiKey: cleanCustomKey, model: 'gemini-2.5-flash', search: useWebSearch });
+        connectionModes.push({ type: 'direct', apiKey: cleanCustomKey, model: 'gemini-2.5-flash', search: false });
+        connectionModes.push({ type: 'direct', apiKey: cleanCustomKey, model: 'gemini-2.5-flash-lite', search: false });
       } else if (isProxyConfigured) {
-        connectionModes.push({ type: 'proxy', url: activeProxy, model: 'gemini-3-flash-preview' });
+        connectionModes.push({ type: 'proxy', url: activeProxy, model: 'gemini-3-flash-preview', search: useWebSearch });
+        connectionModes.push({ type: 'proxy', url: activeProxy, model: 'gemini-2.5-flash', search: useWebSearch });
+        connectionModes.push({ type: 'proxy', url: activeProxy, model: 'gemini-2.5-flash', search: false });
       } else {
-        connectionModes.push({ type: 'direct', apiKey: '', model: 'gemini-3-flash-preview' });
+        connectionModes.push({ type: 'direct', apiKey: '', model: 'gemini-3-flash-preview', search: useWebSearch });
+        connectionModes.push({ type: 'direct', apiKey: '', model: 'gemini-2.5-flash', search: false });
         if (systemFallbackKey) {
-          connectionModes.push({ type: 'direct', apiKey: systemFallbackKey, model: 'gemini-3-flash-preview' });
+          connectionModes.push({ type: 'direct', apiKey: systemFallbackKey, model: 'gemini-2.5-flash', search: useWebSearch });
         }
       }
 
       let lastError = null;
 
       for (const mode of connectionModes) {
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt < 2; attempt++) {
           if (abortSignal?.aborted) {
             throw new Error('Proses bedah kitab dibatalkan oleh pengguna.');
           }
@@ -305,7 +311,7 @@ ATURAN WAJIB FORMAT OUTPUT & KEABSAHAN SUMBER:
                 temperature: 0.2,
                 maxOutputTokens: 8192
               },
-              ...(useWebSearch ? { tools: [{ google_search: {} }] } : {})
+              ...(mode.search ? { tools: [{ google_search: {} }] } : {})
             };
 
             let response;
@@ -329,7 +335,9 @@ ATURAN WAJIB FORMAT OUTPUT & KEABSAHAN SUMBER:
             if (!response.ok) {
               const errJson = await response.json().catch(() => ({}));
               const errMsg = errJson?.error?.message || `HTTP ${response.status}`;
-              throw new Error(errMsg);
+              const err = new Error(errMsg);
+              err.status = response.status;
+              throw err;
             }
 
             const result = await response.json();
@@ -362,7 +370,15 @@ ATURAN WAJIB FORMAT OUTPUT & KEABSAHAN SUMBER:
               throw new Error('Proses bedah kitab dibatalkan.');
             }
             lastError = err;
-            if (attempt < 2) {
+            const isQuotaOrNotFound =
+              err.status === 429 ||
+              err.status === 404 ||
+              /quota|rate.?limit|not found|exceeded/i.test(err.message || '');
+            // Jika limit kuota pada model ini, langsung lompat ke model cadangan berikutnya tanpa menunggu lama
+            if (isQuotaOrNotFound) {
+              break;
+            }
+            if (attempt < 1) {
               await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
             }
           }
